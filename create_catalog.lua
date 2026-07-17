@@ -10,6 +10,22 @@ local has_isogen = minetest.get_modpath("isogen")
 -- @field progress_callback function to call when the progress is update
 -- @table serialize_options
 
+--- create an empty catalog with given size
+mapblock_lib.create_empty_catalog = function(filename, size)
+	local f = global_env.io.open(filename, "wb")
+	local z = mtzip.zip(f)
+
+	local manifest = {
+		range = vector.subtract(size, 1),
+		version = mapblock_lib.version
+	}
+	z:add("manifest.json", minetest.write_json(manifest))
+	z:close()
+	f:close()
+
+	return Promise.resolve(0)
+end
+
 --- create a new catalog and serialize the mapblocks from pos1 to pos2 in it
 -- @see create_catalog.lua
 -- @string filename the filename to save to
