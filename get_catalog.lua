@@ -162,6 +162,53 @@ end
 -- @field mapblock_options function that returns the deserialization options when called with a mapblock_pos as param
 -- @table deserialize_all_options
 
+-- deserialize all mapblocks from given zip file instance
+mapblock_lib.deserialize_all_from_zip = Promise.asyncify(function(await, z, zip_manifest, target_mapblock_pos, options)
+	local pos1 = target_mapblock_pos
+	local pos2 = vector.add(pos1, zip_manifest.range)
+	local total_count = mapblock_lib.count_mapblocks(pos1, pos2)
+	local count = 0
+
+	options = options or {}
+	options.delay = options.delay or 0.1
+	options.rotate_y = options.rotate_y or 0
+	options.progress_callback = options.progress_callback or function() end
+	options.mapblock_options = options.mapblock_options or function() end
+
+	for mapblock_pos in mapblock_lib.pos_iterator(pos1, pos2) do
+		local rel_pos = vector.subtract(mapblock_pos, pos1)
+		rel_pos = mapblock_lib.rotate_pos(rel_pos, zip_manifest.range, options.rotate_y)
+		local mapblock_entry_name = "mapblock_" .. minetest.pos_to_string(rel_pos) .. ".bin"
+		local manifest_entry_name = "mapblock_" .. minetest.pos_to_string(rel_pos) .. ".meta.json"
+
+		local mb_manifest = z:get(manifest_entry_name)
+		if mb_manifest then
+			local manifest = minetest.parse_json(mb_manifest)
+			local mapblock = mapblock_lib.read_mapblock(z:get(mapblock_entry_name))
+			local mapblock_options = options.mapblock_options(mapblock_pos)
+			if options.rotate_y then
+				-- apply mapblock rotation to mapblock-nodes
+				mapblock_options = mapblock_options or {}
+				mapblock_options.transform = mapblock_options.transform or {}
+				mapblock_options.transform.rotate = mapblock_options.transform.rotate or {}
+				mapblock_options.transform.rotate.axis = "y"
+				mapblock_options.transform.rotate.angle = options.rotate_y
+			end
+			local _, deser_err = mapblock_lib.deserialize_mapblock(mapblock_pos, mapblock, manifest, mapblock_options)
+			if deser_err then
+				error(deser_err, 0)
+				return
+			end
+		end
+
+		count = count + 1
+		options.progress_callback(count / total_count)
+		await(Promise.after(options.delay))
+	end
+
+	return count
+end)
+
 --- Deserialize all mapblocks in the catalog to the world
 -- @see deserialize_options.lua
 -- @param target_mapblock_pos @{util.mapblock_pos} the first mapblock position
@@ -174,52 +221,16 @@ function Catalog:deserialize_all(target_mapblock_pos, options)
 		return false, err
 	end
 
-	local pos1 = target_mapblock_pos
-	local pos2 = vector.add(pos1, self.manifest.range)
-	local total_count = mapblock_lib.count_mapblocks(pos1, pos2)
-	local count = 0
-
-	options = options or {}
-	options.delay = options.delay or 0.1
-	options.rotate_y = options.rotate_y or 0
-	options.progress_callback = options.progress_callback or function() end
-	options.mapblock_options = options.mapblock_options or function() end
-
 	return Promise.async(function(await)
-		for mapblock_pos in mapblock_lib.pos_iterator(pos1, pos2) do
-			local rel_pos = vector.subtract(mapblock_pos, pos1)
-			rel_pos = mapblock_lib.rotate_pos(rel_pos, self.manifest.range, options.rotate_y)
-			local mapblock_entry_name = "mapblock_" .. minetest.pos_to_string(rel_pos) .. ".bin"
-			local manifest_entry_name = "mapblock_" .. minetest.pos_to_string(rel_pos) .. ".meta.json"
-
-			local mb_manifest = z:get(manifest_entry_name)
-			if mb_manifest then
-				local manifest = minetest.parse_json(mb_manifest)
-				local mapblock = mapblock_lib.read_mapblock(z:get(mapblock_entry_name))
-				local mapblock_options = options.mapblock_options(mapblock_pos)
-				if options.rotate_y then
-					-- apply mapblock rotation to mapblock-nodes
-					mapblock_options = mapblock_options or {}
-					mapblock_options.transform = mapblock_options.transform or {}
-					mapblock_options.transform.rotate = mapblock_options.transform.rotate or {}
-					mapblock_options.transform.rotate.axis = "y"
-					mapblock_options.transform.rotate.angle = options.rotate_y
-				end
-				local _, deser_err = mapblock_lib.deserialize_mapblock(mapblock_pos, mapblock, manifest, mapblock_options)
-				if deser_err then
-					error(deser_err, 0)
-					return
-				end
-			end
-
-			count = count + 1
-			options.progress_callback(count / total_count)
-			await(Promise.after(options.delay))
-		end
-
+		local count = await(mapblock_lib.deserialize_all_from_zip(z, self.manifest, target_mapblock_pos, options))
 		f:close()
 		return count
 	end)
+end
+
+-- get manifest from given zip file instance
+function mapblock_lib.get_manifest_from_zip(z)
+	return minetest.parse_json(z:get("manifest.json"))
 end
 
 --- create a new catalog wrapper for the given filename
@@ -236,7 +247,7 @@ function mapblock_lib.get_catalog(filename)
 		return nil, err
 	end
 
-	local manifest = minetest.parse_json(z:get("manifest.json"))
+	local manifest = mapblock_lib.get_manifest_from_zip(z)
 	f:close()
 	if not manifest then
 		return false, "no manifest found!"

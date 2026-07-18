@@ -26,17 +26,8 @@ mapblock_lib.create_empty_catalog = function(filename, size)
 	return Promise.resolve(0)
 end
 
---- create a new catalog and serialize the mapblocks from pos1 to pos2 in it
--- @see create_catalog.lua
--- @string filename the filename to save to
--- @param pos1 @{util.mapblock_pos} the first (lower) mapblock position
--- @param pos2 @{util.mapblock_pos} the second (upper) mapblock position
--- @param options[opt] @{serialize_options} serialization options
--- @return a promise that resolves with the total mapblock count
-mapblock_lib.create_catalog = Promise.asyncify(function(await, filename, pos1, pos2, options)
-	local f = global_env.io.open(filename, "wb")
-	local z = mtzip.zip(f)
-
+-- serialize all mapblocks to given zip file instance
+mapblock_lib.serialize_area_to_zip = Promise.asyncify(function(await, z, pos1, pos2, options)
 	local total_count = mapblock_lib.count_mapblocks(pos1, pos2)
 	local count = 0
 
@@ -45,6 +36,7 @@ mapblock_lib.create_catalog = Promise.asyncify(function(await, filename, pos1, p
 	options.delay = options.delay or 0.1
 	options.progress_callback = options.progress_callback or function() end
 	options.iso_cube_len = 8
+	options.generate_preview = options.generate_preview or false
 
 	pos1, pos2 = mapblock_lib.sort_pos(pos1, pos2)
 
@@ -63,8 +55,8 @@ mapblock_lib.create_catalog = Promise.asyncify(function(await, filename, pos1, p
 		await(Promise.after(options.delay))
 	end
 
-	if has_isogen then
-		-- isogen in modpath, generate isometric preview and metadata
+	if has_isogen and options.generate_preview then
+		-- generate isometric preview and metadata
 		local min = mapblock_lib.get_mapblock_bounds_from_mapblock(pos1)
 		local _, max = mapblock_lib.get_mapblock_bounds_from_mapblock(pos2)
 
@@ -85,6 +77,23 @@ mapblock_lib.create_catalog = Promise.asyncify(function(await, filename, pos1, p
 		version = mapblock_lib.version
 	}
 	z:add("manifest.json", minetest.write_json(manifest))
+
+	return count
+end)
+
+--- create a new catalog and serialize the mapblocks from pos1 to pos2 in it
+-- @see create_catalog.lua
+-- @string filename the filename to save to
+-- @param pos1 @{util.mapblock_pos} the first (lower) mapblock position
+-- @param pos2 @{util.mapblock_pos} the second (upper) mapblock position
+-- @param options[opt] @{serialize_options} serialization options
+-- @return a promise that resolves with the total mapblock count
+mapblock_lib.create_catalog = Promise.asyncify(function(await, filename, pos1, pos2, options)
+	local f = global_env.io.open(filename, "wb")
+	local z = mtzip.zip(f)
+
+	local count = await(mapblock_lib.serialize_area_to_zip(z, pos1, pos2, options))
+
 	z:close()
 	f:close()
 	options.progress_callback(1)

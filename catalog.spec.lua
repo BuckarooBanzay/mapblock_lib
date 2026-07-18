@@ -38,16 +38,24 @@ mtt.register("read existing catalog", function(callback)
 end)
 
 -- catalog
-mtt.register("creating catalog", function(callback)
-	mapblock_lib.create_catalog(filename, mb_pos1, mb_pos2, {
+mtt.register("creating catalog", Promise.asyncify(function(await)
+	local p = mapblock_lib.create_catalog(filename, mb_pos1, mb_pos2, {
+		generate_preview = true,
 		progress_callback = function(p)
 			print("progress: " .. p)
 		end
-	}):next(function(count)
-		assert(count > 0)
-		callback()
-	end)
-end)
+	})
+
+	local count = await(p)
+	assert(count > 0)
+
+	local f = assert(io.open(filename, "rb"))
+	local z, err = mtzip.unzip(f)
+	assert(not err)
+	assert(z)
+	assert(z:get_entry("manifest.json"))
+	f:close()
+end))
 
 mtt.register("creating empty catalog", function(callback)
 	local p = mapblock_lib.create_empty_catalog(minetest.get_worldpath() .. "/mapblocks/empty.zip", {x=5, y=2, z=1})
@@ -74,7 +82,7 @@ mtt.register("reading non-existent catalog", function(callback)
 	callback()
 end)
 
-mtt.register("deserializing one mapblock from the catalog", function(callback)
+mtt.register("deserialize one mapblock from the catalog", function(callback)
 	local c, err = mapblock_lib.get_catalog(filename)
 	assert(err == nil, "err is nil")
 
