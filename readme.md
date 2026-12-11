@@ -116,7 +116,7 @@ local options = {
 			}
 		},
 
-		-- replace certain nodes with others
+		-- replace certain nodes with others (aliases are resolved, a source also matches stored names aliased to it)
 		replace = {
 			["default:dirt"] = "default:mese"
 		},

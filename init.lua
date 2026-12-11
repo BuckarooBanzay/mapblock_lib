@@ -49,6 +49,7 @@ dofile(MP .. "/mapgens/singleblock.lua")
 if minetest.get_modpath("mtt") then
 	dofile(MP .. "/chatcommands/multi.spec.lua")
 	dofile(MP .. "/deserialize_mapblock.spec.lua")
+	dofile(MP .. "/transform/transform_replace.spec.lua")
 	dofile(MP .. "/util.spec.lua")
 	dofile(MP .. "/data.spec.lua")
 	dofile(MP .. "/catalog.spec.lua")
