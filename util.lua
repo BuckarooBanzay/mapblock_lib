@@ -137,7 +137,16 @@ for i=1,4096 do
 	air_mapblock_param2[i] = 0
 end
 
---- clears a mapblock (fills it with air)
+--- removes all node metadata (fields and inventories) in the given area
+-- @param pos1 the lower node position
+-- @param pos2 the upper node position
+function mapblock_lib.clear_metadata(pos1, pos2)
+	for _, pos in ipairs(minetest.find_nodes_with_meta(pos1, pos2)) do
+		minetest.get_meta(pos):from_table(nil)
+	end
+end
+
+--- clears a mapblock (fills it with air and removes the metadata)
 -- @param mapblock_pos the mapblock position
 function mapblock_lib.clear_mapblock(mapblock_pos)
 	local min, max = mapblock_lib.get_mapblock_bounds_from_mapblock(mapblock_pos)
@@ -148,6 +157,9 @@ function mapblock_lib.clear_mapblock(mapblock_pos)
 	manip:set_light_data(air_mapblock_param1)
 	manip:set_param2_data(air_mapblock_param2)
 	manip:write_to_map()
+
+	-- the voxelmanip doesn't touch the metadata, remove it explicitly
+	mapblock_lib.clear_metadata(min, max)
 
 	if minetest.get_objects_in_area then
 		-- remove entities

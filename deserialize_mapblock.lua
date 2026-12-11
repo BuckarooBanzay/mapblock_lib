@@ -117,7 +117,8 @@ function mapblock_lib.deserialize_part(pos1, pos2, data, metadata, options)
 
 	-- overwrite flag
 	local replace = options.mode ~= "add"
-	if replace and same_region then
+	local replace_all = replace and same_region
+	if replace_all then
 		-- replace node data 1:1
 		manip:set_data(data.node_ids)
 		manip:set_light_data(data.param1)
@@ -157,6 +158,11 @@ function mapblock_lib.deserialize_part(pos1, pos2, data, metadata, options)
 	end
 
 	manip:write_to_map()
+
+	if replace_all then
+		-- all nodes have been replaced, previous metadata is stale (the voxelmanip doesn't touch it)
+		mapblock_lib.clear_metadata(pos1, pos2)
+	end
 
 	-- deserialize metadata
 	if metadata and metadata.meta then

@@ -53,4 +53,5 @@ if minetest.get_modpath("mtt") then
 	dofile(MP .. "/data.spec.lua")
 	dofile(MP .. "/catalog.spec.lua")
 	dofile(MP .. "/serialize.spec.lua")
+	dofile(MP .. "/metadata.spec.lua")
 end
